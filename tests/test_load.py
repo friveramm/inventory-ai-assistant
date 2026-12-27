@@ -1,71 +1,77 @@
-"""Integra la carga con PostgreSQL usando un esquema temporal."""
+"""Integra migraciones, carga e indicadores con PostgreSQL."""
 
 from collections import defaultdict
 
-import psycopg
-import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from inventory import analytics, repository
-from inventory.load import database_url, load
+from inventory import services
+from inventory.db import migrate
+from inventory.load import load
+from inventory.migrations.versions import __path__ as versions
+from inventory.models import Base
 from inventory.synthetic import generate
 
 
-@pytest.fixture
-def connection():
-    try:
-        connection = psycopg.connect(database_url())
-    except psycopg.OperationalError:
-        pytest.skip("PostgreSQL no está disponible")
-    # La transacción externa se revierte y no deja rastro en la base.
-    connection.execute("CREATE SCHEMA test_load")
-    connection.execute("SET LOCAL search_path TO test_load")
-    yield connection
-    connection.rollback()
-    connection.close()
+def test_models_match_migrations(engine):
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection)
+        assert compare_metadata(context, Base.metadata) == []
 
 
-def test_load_is_idempotent_and_stock_matches(connection):
+def test_migration_adopts_a_previous_database(empty_engine):
+    source = next(iter(versions)) + "/0001_initial.py"
+    scope: dict = {}
+    exec(compile(open(source).read(), source, "exec"), scope)
+    with empty_engine.begin() as connection:
+        for statement in scope["SCHEMA"].split(";"):
+            if statement.strip():
+                connection.execute(text(statement))
+        connection.execute(text("INSERT INTO categories VALUES (7, 'Previa')"))
+    migrate(empty_engine)
+    with empty_engine.begin() as connection:
+        new_id = connection.scalar(text(
+            "INSERT INTO categories (name) VALUES ('Nueva') RETURNING id"))
+        assert new_id == 8
+
+
+def test_load_is_idempotent_and_stock_matches(engine):
     dataset = generate()
-    assert load(connection, dataset) is True
-    assert load(connection, dataset) is False
+    with Session(engine) as session:
+        assert load(session, dataset) is False
+        count = session.scalar(text("SELECT count(*) FROM movements"))
+        assert count == len(dataset.movements)
 
-    count = connection.execute("SELECT count(*) FROM movements").fetchone()[0]
-    assert count == len(dataset.movements)
-
-    expected = defaultdict(int)
-    for product_id, kind, quantity, _ in dataset.movements:
-        expected[product_id] += -quantity if kind == "out" else quantity
-    rows = connection.execute("SELECT product_id, stock FROM product_stock")
-    assert dict(rows.fetchall()) == dict(expected)
+        expected = defaultdict(int)
+        for product_id, kind, quantity, _ in dataset.movements:
+            expected[product_id] += -quantity if kind == "out" else quantity
+        rows = session.execute(
+            text("SELECT product_id, stock FROM product_stock"))
+        assert {key: stock for key, stock in rows} == dict(expected)
 
 
-def test_metrics_agree_with_independent_sql(connection):
-    load(connection, generate())
-    as_of = repository.fetch_last_date(connection)
-    metrics = analytics.compute(
-        repository.fetch_products(connection),
-        repository.fetch_daily_movements(connection),
-        as_of,
-    )
+def test_metrics_agree_with_independent_sql(engine):
+    with Session(engine) as session:
+        current = services.snapshot(session)
+        metrics, cutoff = current.metrics, {"as_of": current.as_of}
 
-    value = connection.execute("""
-        SELECT sum(s.stock * p.unit_cost)::bigint
-        FROM product_stock s JOIN products p ON p.id = s.product_id
-    """).fetchone()[0]
-    assert sum(m.value for m in metrics) == value
-
-    consumption = connection.execute("""
-        SELECT sum(m.quantity * p.unit_cost)::bigint
-        FROM movements m JOIN products p ON p.id = m.product_id
-        WHERE m.kind = 'out' AND m.moved_at::date > %s - 365
-    """, (as_of,)).fetchone()[0]
-    assert sum(m.consumption_value for m in metrics) == consumption
-
-    inactive = connection.execute("""
-        SELECT count(*) FROM product_stock s
-        WHERE s.stock > 0 AND NOT EXISTS (
-            SELECT 1 FROM movements m
-            WHERE m.product_id = s.product_id AND m.kind = 'out'
-              AND m.moved_at::date > %s - 180)
-    """, (as_of,)).fetchone()[0]
-    assert sum(m.inactive for m in metrics) == inactive
+        assert sum(m.value for m in metrics) == session.scalar(text("""
+            SELECT sum(s.stock * p.unit_cost)::bigint
+            FROM product_stock s JOIN products p ON p.id = s.product_id
+        """))
+        assert sum(m.consumption_value for m in metrics) == session.scalar(
+            text("""
+                SELECT sum(m.quantity * p.unit_cost)::bigint
+                FROM movements m JOIN products p ON p.id = m.product_id
+                WHERE m.kind = 'out'
+                  AND m.moved_at::date > CAST(:as_of AS date) - 365
+            """), cutoff)
+        assert sum(m.inactive for m in metrics) == session.scalar(text("""
+            SELECT count(*) FROM product_stock s
+            WHERE s.stock > 0 AND NOT EXISTS (
+                SELECT 1 FROM movements m
+                WHERE m.product_id = s.product_id AND m.kind = 'out'
+                  AND m.moved_at::date > CAST(:as_of AS date) - 180)
+        """), cutoff)

@@ -2,10 +2,10 @@
 
 from collections import Counter
 
-import psycopg
+from sqlalchemy.orm import Session
 
-from inventory import analytics, repository
-from inventory.load import database_url
+from inventory import analytics, repository, services
+from inventory.db import make_engine
 
 
 def _clp(value: int) -> str:
@@ -13,15 +13,11 @@ def _clp(value: int) -> str:
 
 
 def main() -> None:
-    with psycopg.connect(database_url()) as connection:
-        as_of = repository.fetch_last_date(connection)
-        if as_of is None:
+    with Session(make_engine()) as session:
+        if repository.fetch_last_date(session) is None:
             raise SystemExit("La base no tiene movimientos.")
-        metrics = analytics.compute(
-            repository.fetch_products(connection),
-            repository.fetch_daily_movements(connection),
-            as_of,
-        )
+        current = services.snapshot(session)
+    as_of, metrics = current.as_of, current.metrics
 
     total = sum(m.value for m in metrics)
     inactive = [m for m in metrics if m.inactive]

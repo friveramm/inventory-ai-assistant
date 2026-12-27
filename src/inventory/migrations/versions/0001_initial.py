@@ -1,3 +1,17 @@
+"""Esquema inicial.
+
+Usa IF NOT EXISTS para adoptar, sin perder datos, las bases creadas antes
+de incorporar Alembic.
+"""
+
+from alembic import op
+
+revision = "0001"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+SCHEMA = """
 CREATE TABLE IF NOT EXISTS categories (
     id   integer PRIMARY KEY,
     name text NOT NULL UNIQUE
@@ -40,3 +54,15 @@ SELECT p.id AS product_id,
 FROM products p
 LEFT JOIN movements m ON m.product_id = p.id
 GROUP BY p.id, p.sku;
+"""
+
+
+def upgrade() -> None:
+    for statement in SCHEMA.split(";"):
+        if statement.strip():
+            op.execute(statement)
+
+
+def downgrade() -> None:
+    op.execute("DROP VIEW product_stock")
+    op.execute("DROP TABLE movements, products, suppliers, categories")
