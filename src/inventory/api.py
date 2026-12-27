@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from inventory import schemas, services
+from inventory import agent, schemas, services
 from inventory.analytics import Metrics, purchase_priority
 from inventory.db import make_engine
 from inventory.models import Category, Supplier
@@ -184,3 +184,14 @@ def purchase_suggestions(db: Db) -> schemas.Indicators:
         as_of=current.as_of,
         items=[_indicator(m) for m in purchase_priority(current.metrics)],
     )
+
+
+@app.post("/assistant")
+def ask_assistant(data: schemas.Question) -> schemas.Answer:
+    """Responde en lenguaje natural, sin modificar el inventario."""
+    # La sesión se cierra antes de llamar al modelo, que puede tardar.
+    with Session(engine) as session:
+        snapshot = services.snapshot(session)
+    history = [(turn.role, turn.text) for turn in data.history]
+    answer = agent.ask(data.question, snapshot, history)
+    return schemas.Answer.model_validate(answer)

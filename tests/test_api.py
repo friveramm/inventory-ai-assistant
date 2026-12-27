@@ -4,8 +4,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from inventory import api
+from inventory import agent, api
 from inventory.db import make_engine
+from inventory.tools import Evidence
 
 NEW_PRODUCT = {
     "sku": "fil-9001", "name": "Filtro de prueba", "category_id": 2,
@@ -133,3 +134,35 @@ def test_database_failure_hides_details(client, monkeypatch):
     response = client.get("/categories")
     assert response.status_code == 503
     assert response.json() == {"detail": "La base de datos no está disponible."}
+
+
+def test_assistant_returns_answer_with_evidence(client, monkeypatch):
+    received = {}
+
+    def fake_ask(question, snapshot, history):
+        received.update(question=question, history=history)
+        evidence = [Evidence("resumen_inventario", {}, {"productos": 150})]
+        return agent.Answer("Hay 150 productos.", evidence, "model")
+
+    monkeypatch.setattr(agent, "ask", fake_ask)
+    response = client.post("/assistant", json={
+        "question": " ¿Cuántos hay? ",
+        "history": [{"role": "user", "text": "Hola"}],
+    })
+    assert response.json() == {
+        "text": "Hay 150 productos.",
+        "evidence": [{"tool": "resumen_inventario", "arguments": {},
+                      "result": {"productos": 150}}],
+        "source": "model",
+    }
+    assert received == {
+        "question": "¿Cuántos hay?", "history": [("user", "Hola")]}
+    assert client.post("/assistant", json={"question": ""}).status_code == 422
+
+
+def test_assistant_answers_without_the_model(client, monkeypatch):
+    monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:1")
+    response = client.post("/assistant", json={"question": "¿Total?"})
+    assert response.status_code == 200
+    assert response.json()["source"] == "system"
+    assert "$320.094.409" in response.json()["text"]

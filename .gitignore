@@ -225,3 +225,6 @@ __marimo__/
 # Base de datos local del proyecto
 .pgdata/
 .pgrun/
+
+# Ollama y modelos locales
+.ollama/

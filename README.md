@@ -2,9 +2,9 @@
 
 Asistente de inventario de repuestos industriales con PostgreSQL, Python y agentes de IA locales. Pregunta de negocio: ¿cómo reducir el capital inmovilizado sin comprometer la disponibilidad de repuestos críticos?
 
-Estado: base de datos, datos sintéticos, indicadores y API. El agente y la interfaz están pendientes.
+Estado: base de datos, datos sintéticos, indicadores, API y agente. La interfaz está pendiente.
 
-El agente estará orientado al ahorro y la optimización de recursos: detectar capital inmovilizado, evitar quiebres de repuestos críticos y priorizar compras, siempre con cifras calculadas por el sistema.
+El agente está orientado al ahorro y la optimización de recursos: detecta capital inmovilizado, anticipa quiebres de repuestos críticos y prioriza compras, siempre con cifras calculadas por el sistema. Todo es gratuito y se ejecuta en tu equipo.
 
 ## Requisitos
 
@@ -85,6 +85,7 @@ La documentación interactiva queda en <http://127.0.0.1:8000/docs>.
 | `/indicators/summary` | Resumen de capital, excedente y compras |
 | `/indicators/products` | Indicadores de cada producto |
 | `/indicators/purchases` | Compras sugeridas por prioridad |
+| `/assistant` | Preguntas en lenguaje natural, solo de consulta |
 
 - Un movimiento que deje stock negativo se rechaza, incluso con peticiones simultáneas.
 - Cada movimiento lleva un `request_id` (UUID): repetir la misma solicitud no lo duplica.
@@ -93,6 +94,35 @@ La documentación interactiva queda en <http://127.0.0.1:8000/docs>.
 - Registrar un movimiento le asigna la fecha actual y adelanta la fecha de corte de los indicadores. Con los datos de ejemplo, que terminan el 30 de noviembre de 2026, los días intermedios cuentan como días sin demanda.
 
 `DATABASE_URL` permite usar otra base, con formato `postgresql+psycopg://usuario:clave@host:puerto/base`. Las pruebas crean y eliminan bases temporales `inventory_test_*`, por lo que ese usuario necesita permiso para crear bases.
+
+## Asistente
+
+Requiere [Ollama](https://ollama.com/download) y el modelo (3,3 GB). Una GPU lo acelera, pero no es obligatoria.
+
+En Windows, macOS o Linux, con Ollama instalado y en ejecución:
+
+```bash
+ollama pull qwen3.5:4b
+```
+
+O dentro del proyecto, sin `sudo`, en Linux x86-64 (unos 6 GB en `.ollama/`; requiere `curl` y `zstd`):
+
+```bash
+./scripts/ollama.sh install   # solo la primera vez
+./scripts/ollama.sh start
+```
+
+Luego, con la base iniciada:
+
+```bash
+python -m inventory.chat
+```
+
+Ejemplos: «¿Dónde puedo ahorrar?», «Tengo 2 millones, ¿qué compro primero?», «¿Qué repuestos críticos corren riesgo de agotarse?».
+
+También responde en `POST /assistant` de la API. Variables opcionales: `INVENTORY_MODEL` (otro modelo con soporte de herramientas) y `OLLAMA_HOST` (por defecto `http://127.0.0.1:11434`). Para detenerlo: `./scripts/ollama.sh stop`.
+
+El funcionamiento, la evaluación y las limitaciones están en [docs/agente.md](docs/agente.md).
 
 ## Conexión desde DBeaver
 
@@ -111,4 +141,4 @@ Supuestos y limitaciones:
 
 ## Desinstalación
 
-Con Docker, `docker compose down -v` elimina la base y sus datos. Con `scripts/db.sh`, detén la base y borra `.pgdata/` y `.pgrun/`. En ambos casos, borra también `.venv/`.
+Con Docker, `docker compose down -v` elimina la base y sus datos. Con `scripts/db.sh`, detén la base y borra `.pgdata/` y `.pgrun/`. En ambos casos, borra también `.venv/`. Si usaste `scripts/ollama.sh`, detén Ollama y borra `.ollama/`.

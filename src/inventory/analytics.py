@@ -45,6 +45,7 @@ class Metrics:
     stock: int
     value: int
     consumption_value: int
+    days_without_sales: int | None
     inactive: bool
     turnover: float | None
     coverage_days: float | None
@@ -146,12 +147,16 @@ def compute(
         target = point + math.ceil(daily * REVIEW_DAYS)
 
         consumption[product.id] = units * product.unit_cost
+        last_sale = max((d for d, m in days.items() if m.units_out), default=None)
+        idle = (as_of - last_sale).days if last_sale else None
+
         partial.append(dict(
             product=product,
             stock=stock,
             value=stock * product.unit_cost,
             consumption_value=consumption[product.id],
-            inactive=stock > 0 and not any(sold(INACTIVE_DAYS)),
+            days_without_sales=idle,
+            inactive=stock > 0 and (idle is None or idle >= INACTIVE_DAYS),
             turnover=(
                 units / average * TURNOVER_DAYS / len(year) if average else None
             ),

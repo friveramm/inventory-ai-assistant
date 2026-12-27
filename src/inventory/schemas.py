@@ -116,6 +116,7 @@ class IndicatorOut(Output):
     stock: int
     value: int
     consumption_value: int
+    days_without_sales: int | None
     inactive: bool
     turnover: float | None
     coverage_days: float | None
@@ -140,3 +141,28 @@ class Summary(BaseModel):
     excess_value: int
     purchases_suggested: int
     value_by_category: dict[str, int]
+
+
+class Turn(Input):
+    role: Literal["user", "assistant"]
+    text: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class Question(Input):
+    question: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=2, max_length=500)]
+    history: Annotated[list[Turn], Field(max_length=6)] = []
+
+
+class Evidence(Output):
+    tool: str
+    arguments: dict
+    result: dict
+
+
+class Answer(Output):
+    """"source" vale "system" cuando el modelo no pudo responder."""
+
+    text: str
+    evidence: list[Evidence]
+    source: Literal["model", "system"]
