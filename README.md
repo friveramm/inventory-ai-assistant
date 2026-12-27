@@ -1,14 +1,15 @@
 # inventory-ai-assistant
 
-Asistente de inventario de repuestos industriales con PostgreSQL, Python y agentes de IA locales. Pregunta de negocio: ¿cómo reducir el capital inmovilizado sin comprometer la disponibilidad de repuestos críticos?
+Asistente de inventario de repuestos industriales con PostgreSQL, Python, React y agentes de IA locales. Pregunta de negocio: ¿cómo reducir el capital inmovilizado sin comprometer la disponibilidad de repuestos críticos?
 
-Estado: base de datos, datos sintéticos, indicadores, API y agente. La interfaz está pendiente.
+Estado: base de datos, datos sintéticos, indicadores, API, agente e interfaz web implementados.
 
 El agente está orientado al ahorro y la optimización de recursos: detecta capital inmovilizado, anticipa quiebres de repuestos críticos y prioriza compras, siempre con cifras calculadas por el sistema. Todo es gratuito y se ejecuta en tu equipo.
 
 ## Requisitos
 
 - Windows, macOS o Linux con Python 3.12 o superior.
+- [Node.js](https://nodejs.org/) 22.12 o superior, para la interfaz web.
 - PostgreSQL 18, por una de estas vías:
   - **Docker** con Compose: la más simple y válida en los tres sistemas.
   - **Sin Docker, solo Linux**: binarios de PostgreSQL 18 instalados; `scripts/db.sh` crea un clúster propio dentro del proyecto, sin `sudo`.
@@ -67,25 +68,44 @@ La carga no modifica una base que ya tenga productos. Las fórmulas y sus limita
 
 La carga también aplica las migraciones pendientes (`src/inventory/migrations/`), sin borrar los datos existentes.
 
-## API
+## Interfaz web
 
-Con la base iniciada:
+Con la base iniciada, compila la interfaz una vez y arranca el servidor:
 
 ```bash
+cd frontend
+npm ci
+npm run build
+cd ..
 python -m uvicorn inventory.api:app --host 127.0.0.1 --port 8000
 ```
 
-La documentación interactiva queda en <http://127.0.0.1:8000/docs>.
+Abre <http://127.0.0.1:8000>. Debe indicar que el 57 % del valor del inventario supera el nivel objetivo.
+
+| Vista | Uso |
+|---|---|
+| Decisiones | Qué comprar con un presupuesto, qué dejar de comprar y dónde está el dinero |
+| Productos | Buscar, filtrar, crear y editar; nivel de stock frente al punto de reorden y al objetivo |
+| Movimientos | Registrar entradas, salidas y ajustes con el stock resultante a la vista |
+| Asistente | Preguntas en lenguaje natural, con los datos usados en cada respuesta |
+
+Para modificarla, deja la API en ejecución y, en otra terminal, usa `npm run dev` dentro de `frontend/`: los cambios se ven al instante en <http://localhost:5173>. Las pruebas se ejecutan con `npm test`. `node_modules/` ocupa cerca de 260 MB y puede borrarse después de compilar.
+
+## API
+
+El mismo servidor entrega la API, aunque la interfaz no esté compilada. La documentación interactiva queda en <http://127.0.0.1:8000/docs>.
 
 | Ruta | Uso |
 |---|---|
-| `/categories`, `/suppliers` | Listar y crear |
-| `/products`, `/products/{id}` | Buscar, crear, consultar con stock y editar |
-| `/movements` | Historial y registro de entradas, salidas y ajustes |
-| `/indicators/summary` | Resumen de capital, excedente y compras |
-| `/indicators/products` | Indicadores de cada producto |
-| `/indicators/purchases` | Compras sugeridas por prioridad |
-| `/assistant` | Preguntas en lenguaje natural, solo de consulta |
+| `/api/categories`, `/api/suppliers` | Listar y crear |
+| `/api/products`, `/api/products/{id}` | Buscar, crear, consultar con stock y editar |
+| `/api/movements` | Historial y registro de entradas, salidas y ajustes |
+| `/api/indicators/summary` | Resumen de capital, excedente y compras |
+| `/api/indicators/products` | Indicadores de cada producto |
+| `/api/indicators/purchases` | Compras sugeridas por prioridad |
+| `/api/indicators/plan` | Plan de compra, con `budget` opcional |
+| `/api/indicators/risks` | Repuestos que se agotarían antes de recibir un pedido |
+| `/api/assistant` | Preguntas en lenguaje natural, solo de consulta |
 
 - Un movimiento que deje stock negativo se rechaza, incluso con peticiones simultáneas.
 - Cada movimiento lleva un `request_id` (UUID): repetir la misma solicitud no lo duplica.
@@ -120,7 +140,7 @@ python -m inventory.chat
 
 Ejemplos: «¿Dónde puedo ahorrar?», «Tengo 2 millones, ¿qué compro primero?», «¿Qué repuestos críticos corren riesgo de agotarse?».
 
-También responde en `POST /assistant` de la API. Variables opcionales: `INVENTORY_MODEL` (otro modelo con soporte de herramientas) y `OLLAMA_HOST` (por defecto `http://127.0.0.1:11434`). Para detenerlo: `./scripts/ollama.sh stop`.
+También responde en la interfaz web y en `POST /api/assistant` de la API. Variables opcionales: `INVENTORY_MODEL` (otro modelo con soporte de herramientas) y `OLLAMA_HOST` (por defecto `http://127.0.0.1:11434`). Para detenerlo: `./scripts/ollama.sh stop`.
 
 El funcionamiento, la evaluación y las limitaciones están en [docs/agente.md](docs/agente.md).
 
@@ -141,4 +161,4 @@ Supuestos y limitaciones:
 
 ## Desinstalación
 
-Con Docker, `docker compose down -v` elimina la base y sus datos. Con `scripts/db.sh`, detén la base y borra `.pgdata/` y `.pgrun/`. En ambos casos, borra también `.venv/`. Si usaste `scripts/ollama.sh`, detén Ollama y borra `.ollama/`.
+Con Docker, `docker compose down -v` elimina la base y sus datos. Con `scripts/db.sh`, detén la base y borra `.pgdata/` y `.pgrun/`. En ambos casos, borra también `.venv/`, `frontend/node_modules/` y `frontend/dist/`. Si usaste `scripts/ollama.sh`, detén Ollama y borra `.ollama/`.

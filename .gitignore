@@ -228,3 +228,6 @@ __marimo__/
 
 # Ollama y modelos locales
 .ollama/
+
+# Interfaz
+node_modules/
