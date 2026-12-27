@@ -95,6 +95,12 @@ def test_invented_figures_can_be_corrected(snapshot):
     assert (answer.text, answer.source) == ("Son $24.000.", "model")
 
 
+def test_internal_key_is_not_shown_as_heading(snapshot):
+    model = ScriptedModel("Total.\n**recomendacion**: Comprar.")
+    answer = ask("¿Qué hago?", snapshot, model=model)
+    assert answer.text == "Total.\n**Recomendación**: Comprar."
+
+
 def test_history_reaches_the_model(snapshot):
     model = ScriptedModel("Hola.")
     ask("¿Y ahora?", snapshot, [("user", "antes"), ("assistant", "sí")], model)

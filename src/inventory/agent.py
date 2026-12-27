@@ -192,4 +192,6 @@ def ask(
         # Último recurso: cualquier falla del modelo tiene la misma salida.
         logger.exception("El modelo falló; responde el sistema")
         return _system_answer(box)
+    # El modelo a veces copia la clave de la herramienta como encabezado.
+    text = re.sub(r"(?mi)^(\W*)recomendacion\b", r"\1Recomendación", text)
     return Answer(text, box.evidence, "model")
