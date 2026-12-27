@@ -123,13 +123,36 @@ class IndicatorOut(Output):
     abc: str
     xyz: str
     reorder_point: int
+    target_stock: int
     suggested_quantity: int
     excess_value: int
+    lead_time_days: int
+    unit_cost: int
 
 
 class Indicators(BaseModel):
     as_of: date
     items: list[IndicatorOut]
+
+
+class CategoryValue(BaseModel):
+    name: str
+    value: int
+    excess_value: int
+
+
+class PlanItemOut(BaseModel):
+    product: IndicatorOut
+    quantity: int
+    cost: int
+
+
+class PlanOut(BaseModel):
+    as_of: date
+    items: list[PlanItemOut]
+    cost: int
+    full_cost: int
+    unfunded: int
 
 
 class Summary(BaseModel):
@@ -140,7 +163,8 @@ class Summary(BaseModel):
     inactive_value: int
     excess_value: int
     purchases_suggested: int
-    value_by_category: dict[str, int]
+    critical_at_risk: int
+    categories: list[CategoryValue]
 
 
 class Turn(Input):

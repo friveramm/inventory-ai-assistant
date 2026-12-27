@@ -7,7 +7,7 @@ def metric(id, *, critical=False, stock=0, coverage=0.0, lead=10, cost=100,
     product = Product(id, f"FIL-{id:04d}", "Filtro", "Filtros", cost, 0,
                       critical, lead)
     return Metrics(product, stock, stock * cost, 0, 0, False, 1.0, coverage,
-                   "A", "X", point, suggested, excess)
+                   "A", "X", point, point, suggested, excess)
 
 
 def bought(plan):

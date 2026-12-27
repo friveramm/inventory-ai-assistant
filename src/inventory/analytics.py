@@ -52,6 +52,7 @@ class Metrics:
     abc: str
     xyz: str
     reorder_point: int
+    target_stock: int
     suggested_quantity: int
     excess_value: int
 
@@ -163,6 +164,7 @@ def compute(
             coverage_days=stock / daily if daily else None,
             xyz=classify_xyz(buckets),
             reorder_point=point,
+            target_stock=target,
             suggested_quantity=target - stock if stock <= point else 0,
             excess_value=max(0, stock - target) * product.unit_cost,
         ))
