@@ -23,8 +23,48 @@ app = FastAPI(title="Inventory AI Assistant", version="0.1.0")
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"]
 )
+# La consulta más larga del asistente ocupa menos, incluso con escapes JSON.
+MAX_BODY = 256 * 1024
+HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+# Los gráficos aplican estilos en línea; los scripts solo se cargan del sitio.
+CONTENT_POLICY = (
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self' data:; object-src 'none'; "
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
 router = APIRouter(prefix="/api")
 engine = make_engine()
+
+
+def _rejection(request: Request) -> JSONResponse | None:
+    if request.method in ("GET", "HEAD"):
+        return None
+    # El navegador informa si la petición nace en otro sitio o puerto.
+    if request.headers.get("sec-fetch-site", "none") not in (
+            "same-origin", "none"):
+        return JSONResponse(
+            {"detail": "Solicitud de otro sitio rechazada."}, status_code=403)
+    if "transfer-encoding" in request.headers:
+        return JSONResponse(
+            {"detail": "Falta el tamaño de la solicitud."}, status_code=411)
+    if int(request.headers.get("content-length", 0)) > MAX_BODY:
+        return JSONResponse(
+            {"detail": "La solicitud es demasiado grande."}, status_code=413)
+    return None
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    response = _rejection(request) or await call_next(request)
+    response.headers.update(HEADERS)
+    # La documentación interactiva carga su código desde un CDN.
+    if request.url.path != "/docs":
+        response.headers["Content-Security-Policy"] = CONTENT_POLICY
+    return response
 
 
 def get_session() -> Iterator[Session]:
