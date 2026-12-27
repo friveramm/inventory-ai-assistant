@@ -2,7 +2,7 @@
 
 Asistente de inventario de repuestos industriales con PostgreSQL, Python y agentes de IA locales. Pregunta de negocio: ¿cómo reducir el capital inmovilizado sin comprometer la disponibilidad de repuestos críticos?
 
-Estado: base de datos y datos sintéticos. La lógica analítica, la API, el agente y la interfaz están pendientes.
+Estado: base de datos, datos sintéticos e indicadores de inventario. La API, el agente y la interfaz están pendientes.
 
 ## Requisitos
 
@@ -17,11 +17,12 @@ python3 -m venv .venv
 ./scripts/db.sh init     # crea el clúster en .pgdata/ (no usa sudo)
 ./scripts/db.sh start
 .venv/bin/python -m inventory.load
+.venv/bin/python -m inventory.report   # resumen de indicadores
 .venv/bin/pytest
 ./scripts/db.sh stop
 ```
 
-La carga no modifica una base que ya tenga productos.
+La carga no modifica una base que ya tenga productos. Las fórmulas y sus limitaciones están en [docs/indicadores.md](docs/indicadores.md).
 
 ## Conexión desde DBeaver
 
