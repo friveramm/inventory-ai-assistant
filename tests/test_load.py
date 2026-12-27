@@ -1,6 +1,7 @@
 """Integra migraciones, carga e indicadores con PostgreSQL."""
 
 from collections import defaultdict
+from pathlib import Path
 
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
@@ -22,9 +23,9 @@ def test_models_match_migrations(engine):
 
 
 def test_migration_adopts_a_previous_database(empty_engine):
-    source = next(iter(versions)) + "/0001_initial.py"
+    source = Path(next(iter(versions)), "0001_initial.py")
     scope: dict = {}
-    exec(compile(open(source).read(), source, "exec"), scope)
+    exec(source.read_text(encoding="utf-8"), scope)
     with empty_engine.begin() as connection:
         for statement in scope["SCHEMA"].split(";"):
             if statement.strip():

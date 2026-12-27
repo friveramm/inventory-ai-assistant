@@ -1,5 +1,6 @@
 """Entrega a cada prueba una base temporal copiada de una plantilla."""
 
+import os
 from uuid import uuid4
 
 import pytest
@@ -18,6 +19,8 @@ def admin():
     try:
         engine.connect().close()
     except OperationalError:
+        if os.environ.get("REQUIRE_DB"):
+            raise
         pytest.skip("PostgreSQL no está disponible")
     yield engine
     engine.dispose()

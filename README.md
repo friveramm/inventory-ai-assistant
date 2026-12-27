@@ -8,21 +8,60 @@ El agente estará orientado al ahorro y la optimización de recursos: detectar c
 
 ## Requisitos
 
-- Linux con Python 3.12 o superior y el módulo `venv`.
-- Binarios de PostgreSQL 18 en `/usr/lib/postgresql/18/bin` (otra ruta: variable `PG_BIN`).
+- Windows, macOS o Linux con Python 3.12 o superior.
+- PostgreSQL 18, por una de estas vías:
+  - **Docker** con Compose: la más simple y válida en los tres sistemas.
+  - **Sin Docker, solo Linux**: binarios de PostgreSQL 18 instalados; `scripts/db.sh` crea un clúster propio dentro del proyecto, sin `sudo`.
+  - **Un servidor propio**: indica su dirección en `DATABASE_URL`.
 
 ## Puesta en marcha
 
-```bash
-python3 -m venv .venv
-.venv/bin/pip install --no-cache-dir -e '.[dev]'
-./scripts/db.sh init     # crea el clúster en .pgdata/ (no usa sudo)
-./scripts/db.sh start
-.venv/bin/python -m inventory.load
-.venv/bin/python -m inventory.report   # resumen de indicadores
-.venv/bin/pytest
-./scripts/db.sh stop
-```
+1. Crea y activa el entorno virtual.
+
+   Linux y macOS:
+
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+
+   Windows (PowerShell):
+
+   ```powershell
+   py -m venv .venv
+   .venv\Scripts\Activate.ps1
+   ```
+
+2. Instala las dependencias con las versiones probadas.
+
+   ```bash
+   python -m pip install -c constraints.txt -e ".[dev]"
+   ```
+
+3. Inicia la base con Docker:
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+   O sin Docker, en Linux (otra ruta de binarios: variable `PG_BIN`):
+
+   ```bash
+   ./scripts/db.sh init
+   ./scripts/db.sh start
+   ```
+
+4. Carga los datos y comprueba la instalación.
+
+   ```bash
+   python -m inventory.load
+   python -m inventory.report
+   python -m pytest
+   ```
+
+   El informe debe mostrar un inventario a costo de $320.094.409 al 30 de noviembre de 2026. Si la base no responde, las pruebas de integración aparecen como omitidas (`skipped`).
+
+Para detener la base: `docker compose stop` o `./scripts/db.sh stop`. Si existe la carpeta `.pgdata/`, el proyecto usa ese clúster en lugar del de Docker.
 
 La carga no modifica una base que ya tenga productos. Las fórmulas y sus limitaciones están en [docs/indicadores.md](docs/indicadores.md).
 
@@ -33,7 +72,7 @@ La carga también aplica las migraciones pendientes (`src/inventory/migrations/`
 Con la base iniciada:
 
 ```bash
-.venv/bin/uvicorn inventory.api:app --host 127.0.0.1 --port 8000
+python -m uvicorn inventory.api:app --host 127.0.0.1 --port 8000
 ```
 
 La documentación interactiva queda en <http://127.0.0.1:8000/docs>.
@@ -57,7 +96,7 @@ La documentación interactiva queda en <http://127.0.0.1:8000/docs>.
 
 ## Conexión desde DBeaver
 
-PostgreSQL, host `127.0.0.1`, puerto `54329`, base `inventory`, usuario `inventory`. La clave se genera al crear el clúster y queda en `.pgdata/password`.
+PostgreSQL, host `127.0.0.1`, puerto `54329`, base `inventory`, usuario `inventory`. Con Docker la clave es `inventory`, solo para desarrollo. Con `scripts/db.sh` se genera al crear el clúster y queda en `.pgdata/password`.
 
 ## Datos
 
@@ -72,4 +111,4 @@ Supuestos y limitaciones:
 
 ## Desinstalación
 
-Todo queda dentro de la carpeta del proyecto: detén la base y borra `.venv/` y `.pgdata/`.
+Con Docker, `docker compose down -v` elimina la base y sus datos. Con `scripts/db.sh`, detén la base y borra `.pgdata/` y `.pgrun/`. En ambos casos, borra también `.venv/`.
