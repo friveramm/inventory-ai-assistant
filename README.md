@@ -1,10 +1,45 @@
 # inventory-ai-assistant
 
-Asistente de inventario de repuestos industriales con PostgreSQL, Python, React y agentes de IA locales. Pregunta de negocio: ¿cómo reducir el capital inmovilizado sin comprometer la disponibilidad de repuestos críticos?
+Asistente de inventario para repuestos industriales. Ayuda a responder una pregunta de negocio: **¿cómo reducir el capital inmovilizado sin comprometer la disponibilidad de repuestos críticos?**
 
-Estado: base de datos, datos sintéticos, indicadores, API, agente e interfaz web implementados.
+Todo es gratuito y se ejecuta en tu equipo, incluido el modelo de lenguaje.
 
-El agente está orientado al ahorro y la optimización de recursos: detecta capital inmovilizado, anticipa quiebres de repuestos críticos y prioriza compras, siempre con cifras calculadas por el sistema. Todo es gratuito y se ejecuta en tu equipo.
+![Vista de decisiones: porcentaje de excedente y plan de compra con presupuesto](docs/img/decisiones.png)
+
+## Qué muestra
+
+Con los datos de ejemplo, que son **sintéticos**, al 30 de noviembre de 2026:
+
+- El 57 % del valor del inventario ($181.958.582 de $320.094.409) supera el nivel objetivo. Es una estimación, no un ahorro garantizado.
+- 2 repuestos críticos podrían agotarse antes de recibir un pedido hecho ese día.
+- Reponer todo lo sugerido costaría $49.508.378. Con un presupuesto menor, el plan prioriza los críticos.
+
+| Productos | Asistente |
+|---|---|
+| ![Lista de productos por reponer con su nivel de stock](docs/img/productos.png) | ![Respuesta del asistente con un plan de compra](docs/img/asistente.png) |
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+    ui["Interfaz (React)"] --> api["API (FastAPI)"]
+    api --> reglas["Reglas e indicadores (Python)"]
+    reglas --> bd[("PostgreSQL")]
+    api --> agente["Agente (Strands)"]
+    agente --> modelo["Modelo local (Ollama)"]
+    agente -->|solo lectura| copia["Copia fija de los indicadores"]
+    reglas --> copia
+```
+
+| Decisión | Motivo |
+|---|---|
+| Los cálculos los hace Python, no el modelo | Un modelo de lenguaje puede inventar cifras |
+| El agente solo consulta y sus cifras se contrastan con los datos | Una respuesta equivocada no altera el inventario |
+| Si el modelo falla, responde el sistema | El asistente sigue siendo útil sin el modelo |
+| El stock se calcula desde los movimientos, que no se editan ni se borran | Cada cantidad se puede rastrear |
+| Una sola aplicación y una bodega | El problema no exige más infraestructura |
+
+Las fórmulas están en [docs/indicadores.md](docs/indicadores.md) y el diseño del agente, su evaluación y sus límites, en [docs/agente.md](docs/agente.md).
 
 ## Requisitos
 
@@ -64,9 +99,7 @@ El agente está orientado al ahorro y la optimización de recursos: detecta capi
 
 Para detener la base: `docker compose stop` o `./scripts/db.sh stop`. Si existe la carpeta `.pgdata/`, el proyecto usa ese clúster en lugar del de Docker.
 
-La carga no modifica una base que ya tenga productos. Las fórmulas y sus limitaciones están en [docs/indicadores.md](docs/indicadores.md).
-
-La carga también aplica las migraciones pendientes (`src/inventory/migrations/`), sin borrar los datos existentes.
+La carga no modifica una base que ya tenga productos. También aplica las migraciones pendientes (`src/inventory/migrations/`), sin borrar los datos existentes.
 
 ## Interfaz web
 
@@ -110,7 +143,6 @@ El mismo servidor entrega la API, aunque la interfaz no esté compilada. La docu
 - Un movimiento que deje stock negativo se rechaza, incluso con peticiones simultáneas.
 - Cada movimiento lleva un `request_id` (UUID): repetir la misma solicitud no lo duplica.
 - Los movimientos no se editan ni se borran; los errores se corrigen con un ajuste.
-- La API no tiene autenticación. Úsala solo en `127.0.0.1` y no la publiques en una red.
 - Registrar un movimiento le asigna la fecha actual y adelanta la fecha de corte de los indicadores. Con los datos de ejemplo, que terminan el 30 de noviembre de 2026, los días intermedios cuentan como días sin demanda.
 
 `DATABASE_URL` permite usar otra base, con formato `postgresql+psycopg://usuario:clave@host:puerto/base`. Las pruebas crean y eliminan bases temporales `inventory_test_*`, por lo que ese usuario necesita permiso para crear bases.
@@ -142,7 +174,14 @@ Ejemplos: «¿Dónde puedo ahorrar?», «Tengo 2 millones, ¿qué compro primero
 
 También responde en la interfaz web y en `POST /api/assistant` de la API. Variables opcionales: `INVENTORY_MODEL` (otro modelo con soporte de herramientas) y `OLLAMA_HOST` (por defecto `http://127.0.0.1:11434`). Para detenerlo: `./scripts/ollama.sh stop`.
 
-El funcionamiento, la evaluación y las limitaciones están en [docs/agente.md](docs/agente.md).
+## Seguridad
+
+La aplicación **no tiene inicio de sesión**: úsala solo en `127.0.0.1` y no la publiques en una red. Para ese uso local:
+
+- Solo atiende peticiones dirigidas a `localhost` o `127.0.0.1`, y rechaza escrituras iniciadas desde otros sitios web.
+- Valida todas las entradas, limita cada solicitud a 256 KB y no muestra detalles internos en los errores.
+- Las cabeceras impiden cargar código externo e incrustar la página en otro sitio. La excepción es `/docs`, que carga su visor desde internet.
+- El agente no tiene acceso a la base ni herramientas de escritura.
 
 ## Conexión desde DBeaver
 
